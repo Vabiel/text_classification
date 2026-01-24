@@ -113,3 +113,97 @@ class TextPreprocessor:
             List of tokenized texts
         """
         return [self.tokenize(text) for text in texts]
+
+
+def build_vocabulary(
+    tokenized_texts: List[List[str]],
+    max_vocab_size: Optional[int] = None,
+    min_freq: int = 1,
+    special_tokens: List[str] = None
+) -> dict:
+    """
+    Build vocabulary from tokenized texts.
+
+    Args:
+        tokenized_texts: List of tokenized texts
+        max_vocab_size: Maximum vocabulary size (None for unlimited)
+        min_freq: Minimum frequency for a token to be included
+        special_tokens: List of special tokens to add (e.g., <pad>, <unk>)
+
+    Returns:
+        Dictionary mapping tokens to indices
+    """
+    if special_tokens is None:
+        special_tokens = ['<pad>', '<unk>']
+
+    # Count token frequencies
+    token_freq = {}
+    for tokens in tokenized_texts:
+        for token in tokens:
+            token_freq[token] = token_freq.get(token, 0) + 1
+
+    # Filter by minimum frequency
+    token_freq = {k: v for k, v in token_freq.items() if v >= min_freq}
+
+    # Sort by frequency (descending)
+    sorted_tokens = sorted(token_freq.items(), key=lambda x: x[1], reverse=True)
+
+    # Limit vocabulary size
+    if max_vocab_size is not None:
+        max_vocab_size = max_vocab_size - len(special_tokens)
+        sorted_tokens = sorted_tokens[:max_vocab_size]
+
+    # Build vocabulary
+    vocab = {token: idx for idx, token in enumerate(special_tokens)}
+    for token, _ in sorted_tokens:
+        vocab[token] = len(vocab)
+
+    return vocab
+
+
+def texts_to_sequences(
+    tokenized_texts: List[List[str]],
+    vocab: dict,
+    max_length: Optional[int] = None,
+    padding: str = 'post',
+    truncating: str = 'post'
+) -> List[List[int]]:
+    """
+    Convert tokenized texts to sequences of indices.
+
+    Args:
+        tokenized_texts: List of tokenized texts
+        vocab: Vocabulary dictionary
+        max_length: Maximum sequence length
+        padding: Padding type ('pre' or 'post')
+        truncating: Truncating type ('pre' or 'post')
+
+    Returns:
+        List of sequences
+    """
+    unk_idx = vocab.get('<unk>', 0)
+    pad_idx = vocab.get('<pad>', 0)
+
+    sequences = []
+    for tokens in tokenized_texts:
+        # Convert tokens to indices
+        seq = [vocab.get(token, unk_idx) for token in tokens]
+
+        # Truncate if necessary
+        if max_length is not None and len(seq) > max_length:
+            if truncating == 'pre':
+                seq = seq[-max_length:]
+            else:
+                seq = seq[:max_length]
+
+        # Pad if necessary
+        if max_length is not None and len(seq) < max_length:
+            pad_len = max_length - len(seq)
+            if padding == 'pre':
+                seq = [pad_idx] * pad_len + seq
+            else:
+                seq = seq + [pad_idx] * pad_len
+
+        sequences.append(seq)
+
+    return sequences
