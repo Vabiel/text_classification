@@ -191,7 +191,91 @@ class IMDbDataset:
         return train_dataset, test_dataset, self.vocab
 
 
+class TextDataModule:
+    """Data module for handling text classification datasets."""
+
+    def __init__(
+        self,
+        dataset_name: str = 'imdb',
+        batch_size: int = 64,
+        max_vocab_size: int = 25000,
+        max_length: int = 256,
+        num_workers: int = 0
+    ):
+        """
+        Initialize the data module.
+
+        Args:
+            dataset_name: Name of the dataset ('imdb' or 'agnews')
+            batch_size: Batch size for data loaders
+            max_vocab_size: Maximum vocabulary size
+            max_length: Maximum sequence length
+            num_workers: Number of workers for data loading
+        """
+        self.dataset_name = dataset_name.lower()
+        self.batch_size = batch_size
+        self.num_workers = num_workers
+
+        if self.dataset_name == 'imdb':
+            self.dataset = IMDbDataset(
+                max_vocab_size=max_vocab_size,
+                max_length=max_length
+            )
+        elif self.dataset_name == 'agnews':
+            self.dataset = AGNewsDataset(
+                max_vocab_size=max_vocab_size,
+                max_length=max_length if max_length else 128
+            )
+        else:
+            raise ValueError(f"Unknown dataset: {dataset_name}")
+
+        self.train_dataset = None
+        self.test_dataset = None
+        self.vocab = None
+
+    def setup(self):
+        """Prepare the datasets."""
+        self.train_dataset, self.test_dataset, self.vocab = self.dataset.prepare_data()
+
+    def train_dataloader(self) -> DataLoader:
+        """Get training data loader."""
+        return DataLoader(
+            self.train_dataset,
+            batch_size=self.batch_size,
+            shuffle=True,
+            num_workers=self.num_workers
+        )
+
+    def test_dataloader(self) -> DataLoader:
+        """Get test data loader."""
+        return DataLoader(
+            self.test_dataset,
+            batch_size=self.batch_size,
+            shuffle=False,
+            num_workers=self.num_workers
+        )
+
+    def val_dataloader(self) -> DataLoader:
+        """Get validation data loader (same as test for simplicity)."""
+        return self.test_dataloader()
+
+    @property
+    def vocab_size(self) -> int:
+        """Get vocabulary size."""
+        return len(self.vocab) if self.vocab else 0
+
+    @property
+    def num_classes(self) -> int:
+        """Get number of classes."""
+        return self.dataset.num_classes
+
+    @property
+    def class_names(self) -> List[str]:
+        """Get class names."""
+        return self.dataset.class_names
+
 class AGNewsDataset:
+
     """AG News dataset for topic classification."""
 
     def __init__(
