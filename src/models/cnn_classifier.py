@@ -136,3 +136,75 @@ class CNNClassifier(nn.Module):
             feature_maps.append(conv_out)
 
         return feature_maps
+
+
+class TextCNNWithBatchNorm(nn.Module):
+    """
+    Enhanced CNN classifier with batch normalization.
+    """
+
+    def __init__(
+        self,
+        vocab_size: int,
+        embedding_dim: int = 300,
+        num_classes: int = 2,
+        num_filters: int = 128,
+        filter_sizes: List[int] = None,
+        dropout: float = 0.5,
+        padding_idx: int = 0,
+        pretrained_embeddings: Optional[torch.Tensor] = None
+    ):
+        super(TextCNNWithBatchNorm, self).__init__()
+
+        if filter_sizes is None:
+            filter_sizes = [2, 3, 4, 5]
+
+        self.filter_sizes = filter_sizes
+        self.num_filters = num_filters
+
+        # Embedding layer
+        self.embedding = nn.Embedding(
+            num_embeddings=vocab_size,
+            embedding_dim=embedding_dim,
+            padding_idx=padding_idx
+        )
+
+        if pretrained_embeddings is not None:
+            self.embedding.weight.data.copy_(pretrained_embeddings)
+
+        # Convolutional layers with batch normalization
+        self.convs = nn.ModuleList()
+        self.bns = nn.ModuleList()
+
+        for fs in filter_sizes:
+            self.convs.append(
+                nn.Conv1d(embedding_dim, num_filters, kernel_size=fs)
+            )
+            self.bns.append(nn.BatchNorm1d(num_filters))
+
+        # Dropout and fully connected layers
+        self.dropout = nn.Dropout(dropout)
+        self.fc1 = nn.Linear(num_filters * len(filter_sizes), 256)
+        self.fc2 = nn.Linear(256, num_classes)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Forward pass with batch normalization."""
+        embedded = self.embedding(x)
+        embedded = embedded.transpose(1, 2)
+
+        conv_outputs = []
+        for conv, bn in zip(self.convs, self.bns):
+            conv_out = conv(embedded)
+            conv_out = bn(conv_out)
+            conv_out = F.relu(conv_out)
+            pooled = F.max_pool1d(conv_out, conv_out.size(2)).squeeze(2)
+            conv_outputs.append(pooled)
+
+        cat = torch.cat(conv_outputs, dim=1)
+        cat = self.dropout(cat)
+
+        hidden = F.relu(self.fc1(cat))
+        hidden = self.dropout(hidden)
+        output = self.fc2(hidden)
+
+        return output
