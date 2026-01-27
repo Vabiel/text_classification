@@ -153,3 +153,93 @@ class LSTMClassifier(nn.Module):
         )
 
         return self.forward(x), attention_weights
+
+
+def load_glove_embeddings(
+    glove_path: str,
+    vocab: dict,
+    embedding_dim: int = 300
+) -> torch.Tensor:
+    """
+    Load GloVe embeddings for the vocabulary.
+
+    Args:
+        glove_path: Path to GloVe file (e.g., glove.6B.300d.txt)
+        vocab: Vocabulary dictionary mapping words to indices
+        embedding_dim: Dimension of embeddings
+
+    Returns:
+        Embedding tensor of shape (vocab_size, embedding_dim)
+    """
+    print(f"Loading GloVe embeddings from {glove_path}...")
+
+    vocab_size = len(vocab)
+    embeddings = np.random.uniform(-0.25, 0.25, (vocab_size, embedding_dim))
+
+    if '<pad>' in vocab:
+        embeddings[vocab['<pad>']] = np.zeros(embedding_dim)
+
+    loaded = 0
+    with open(glove_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            values = line.rstrip().split(' ')
+            word = values[0]
+
+            if word in vocab:
+                idx = vocab[word]
+                vector = np.array(values[1:], dtype=np.float32)
+
+                if len(vector) == embedding_dim:
+                    embeddings[idx] = vector
+                    loaded += 1
+
+    print(f"Loaded {loaded}/{vocab_size} word vectors ({100*loaded/vocab_size:.1f}%)")
+
+    return torch.tensor(embeddings, dtype=torch.float32)
+
+
+def download_glove(save_dir: str = './data/glove', embedding_dim: int = 300) -> str:
+    """
+    Download GloVe embeddings.
+
+    Args:
+        save_dir: Directory to save embeddings
+        embedding_dim: Embedding dimension (50, 100, 200, or 300)
+
+    Returns:
+        Path to the downloaded file
+    """
+    import os
+    import urllib.request
+    import zipfile
+
+    os.makedirs(save_dir, exist_ok=True)
+
+    glove_file = os.path.join(save_dir, f'glove.6B.{embedding_dim}d.txt')
+
+    if os.path.exists(glove_file):
+        print(f"GloVe embeddings already exist at {glove_file}")
+        return glove_file
+
+    url = 'http://nlp.stanford.edu/data/glove.6B.zip'
+    zip_path = os.path.join(save_dir, 'glove.6B.zip')
+
+    print(f"Downloading GloVe embeddings from {url}...")
+    print("This may take a while (862MB)...")
+
+    try:
+        urllib.request.urlretrieve(url, zip_path)
+
+        print("Extracting...")
+        with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+            zip_ref.extractall(save_dir)
+
+        os.remove(zip_path)
+        print(f"GloVe embeddings saved to {glove_file}")
+
+        return glove_file
+
+    except Exception as e:
+        print(f"Error downloading GloVe: {e}")
+        print("You can manually download from https://nlp.stanford.edu/projects/glove/")
+        return None
